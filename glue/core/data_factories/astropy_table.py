@@ -1,7 +1,7 @@
 import warnings
 import numpy as np
 
-from glue.core.data_factories.helpers import has_extension
+from glue.core.data_factories.helpers import has_extension, data_label
 from glue.core.data import Component, Data
 from glue.config import data_factory, cli_parser
 
@@ -68,12 +68,16 @@ def astropy_tabular_data(*args, **kwargs):
     All arguments are passed to the :class:`astropy.table.Table` reader.
     """
 
-    result = Data()
-
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         table = astropy_table_read(*args, **kwargs)
 
+    return _table_to_data(table)
+
+
+def _table_to_data(table, label=None):
+
+    result = Data(label=label)
     result.meta = table.meta
 
     # Loop through columns and make component list
@@ -99,7 +103,34 @@ def astropy_tabular_data(*args, **kwargs):
               priority=1)
 def astropy_tabular_data_votable(*args, **kwargs):
     kwargs['format'] = 'votable'
-    return astropy_tabular_data(*args, **kwargs)
+    if 'table_id' in kwargs:
+        return astropy_tabular_data(*args, **kwargs)
+
+    from astropy.io.votable import parse
+
+    # A VO table file can contain several tables, in which case we return one
+    # dataset per table
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = list(parse(args[0]).iter_tables())
+
+    if len(tables) == 0:
+        return astropy_tabular_data(*args, **kwargs)
+
+    if len(tables) == 1:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return _table_to_data(tables[0].to_table())
+
+    label_base = data_label(args[0])
+    datasets = []
+    for index, table in enumerate(tables):
+        table_id = table.ID or table.name or str(index)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            table = table.to_table()
+        datasets.append(_table_to_data(table, label=f'{label_base}[{table_id}]'))
+    return datasets
 
 
 @data_factory(label="FITS table",
