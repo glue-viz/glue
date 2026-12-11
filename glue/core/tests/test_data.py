@@ -853,6 +853,19 @@ def test_compute_statistic_subset():
     assert_allclose(result, 2.0)
 
 
+def test_compute_statistic_subset_datetime():
+    # Regression test for a bug that caused the subset to be ignored when
+    # computing statistics of datetime values, as long as the excluded values
+    # fell within the range of the subset
+    dates = np.array(['2023-01-01', '2021-01-01', '2020-01-01', '2022-01-01'], dtype='M8[D]')
+    data = Data(dates=dates, x=[1, 3, 1, 3])
+    subset_state = data.id['x'] > 2
+    assert data.compute_statistic('minimum', data.id['dates'],
+                                  subset_state=subset_state) == np.datetime64('2021-01-01')
+    assert data.compute_statistic('maximum', data.id['dates'],
+                                  subset_state=subset_state) == np.datetime64('2022-01-01')
+
+
 @pytest.mark.parametrize('shape', (100, (30, 10), (500, 1, 30)))
 def test_compute_statistic_chunks(shape):
 

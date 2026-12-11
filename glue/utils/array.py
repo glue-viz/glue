@@ -462,14 +462,17 @@ def compute_statistic(statistic, data, mask=None, axis=None, finite=True,
     if statistic not in PLAIN_FUNCTIONS:
         raise ValueError("Unrecognized statistic: {0}".format(statistic))
 
-    if (finite or positive or mask is not None) and data.dtype.kind != 'M':
+    is_datetime = data.dtype.kind == 'M'
+
+    if finite or positive or mask is not None:
 
         keep = np.ones(data.shape, dtype=bool)
 
         if finite:
+            # For datetime64 values, this excludes NaT
             keep &= np.isfinite(data)
 
-        if positive:
+        if positive and not is_datetime:
             keep &= data > 0
 
         if mask is not None:
@@ -477,6 +480,11 @@ def compute_statistic(statistic, data, mask=None, axis=None, finite=True,
 
         if axis is None:
             data = data[keep]
+        elif is_datetime:
+            # datetime64 values can't be converted to float, but NaT is
+            # ignored by the NaN-aware functions in the same way as NaN
+            data = np.array(data)
+            data[~keep] = np.array('NaT', dtype=data.dtype)
         else:
             # We need to force a copy since we are editing the values and we
             # might as well convert to float just in case
