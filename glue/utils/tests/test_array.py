@@ -333,6 +333,34 @@ def test_compute_statistic(statistic, data, kwargs, result):
     assert_allclose(compute_statistic(statistic, data, **kwargs), result)
 
 
+DATETIME_VALUES = np.array(['2023-01-01', '2021-01-01', 'NaT',
+                            '2020-01-01', '2022-01-01', '2024-01-01'], dtype='datetime64[D]')
+DATETIME_MASK = [0, 1, 1, 0, 1, 0]
+
+DATETIME_CASES = [('minimum', dict(), '2020-01-01'),
+                  ('maximum', dict(), '2024-01-01'),
+                  ('minimum', dict(mask=DATETIME_MASK), '2021-01-01'),
+                  ('maximum', dict(mask=DATETIME_MASK), '2022-01-01'),
+                  ('percentile', dict(mask=DATETIME_MASK, percentile=0), '2021-01-01'),
+                  ('minimum', dict(axis=1), ['2021-01-01', '2020-01-01']),
+                  ('maximum', dict(axis=1), ['2023-01-01', '2024-01-01']),
+                  ('minimum', dict(axis=1, mask=np.reshape(DATETIME_MASK, (2, 3))),
+                   ['2021-01-01', '2022-01-01']),
+                  ('maximum', dict(axis=1, mask=np.reshape(DATETIME_MASK, (2, 3))),
+                   ['2021-01-01', '2022-01-01'])]
+
+
+@pytest.mark.parametrize(('statistic', 'kwargs', 'result'), DATETIME_CASES)
+def test_compute_statistic_datetime(statistic, kwargs, result):
+    # Regression test for a bug that caused the mask to be ignored and NaT
+    # values to be included when computing statistics of datetime64 values
+    data = DATETIME_VALUES
+    if 'axis' in kwargs:
+        data = data.reshape((2, 3))
+    assert_equal(compute_statistic(statistic, data, **kwargs),
+                 np.array(result, dtype='datetime64[D]'))
+
+
 def test_compute_histogram_1d():
     # NaN and out-of-range values are dropped.
     x = np.array([0.5, 1.5, 1.5, 2.5, 2.5, 2.5, np.nan, 100], dtype=float)

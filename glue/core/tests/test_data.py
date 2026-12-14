@@ -853,6 +853,51 @@ def test_compute_statistic_subset():
     assert_allclose(result, 2.0)
 
 
+def test_compute_statistic_subset_datetime():
+    # Regression test for a bug that caused the subset to be ignored when
+    # computing statistics of datetime values, as long as the excluded values
+    # fell within the range of the subset
+    dates = np.array(['2023-01-01', '2021-01-01', '2020-01-01', '2022-01-01'], dtype='M8[D]')
+    data = Data(dates=dates, x=[1, 3, 1, 3])
+    subset_state = data.id['x'] > 2
+    assert data.compute_statistic('minimum', data.id['dates'],
+                                  subset_state=subset_state) == np.datetime64('2021-01-01')
+    assert data.compute_statistic('maximum', data.id['dates'],
+                                  subset_state=subset_state) == np.datetime64('2022-01-01')
+
+
+@pytest.mark.parametrize('unit', ('D', 'ns'))
+def test_compute_statistic_subset_datetime_axis_pads_with_nat(unit):
+    dates = np.array([['2024-01-01', '2024-01-02'],
+                      ['2024-02-01', '2024-02-02'],
+                      ['2024-03-01', '2024-03-02']], dtype=f'M8[{unit}]')
+    data = Data(dates=dates, selected=[[0, 0], [0, 1], [0, 0]])
+    result = data.compute_statistic('minimum', data.id['dates'], axis=1,
+                                    subset_state=data.id['selected'] > 0)
+
+    assert result.dtype == dates.dtype
+    np.testing.assert_array_equal(result, np.array(['NaT', '2024-02-02', 'NaT'],
+                                                  dtype=dates.dtype))
+
+
+@pytest.mark.parametrize('unit', ('D', 'ns'))
+@pytest.mark.parametrize('selected', ([0, 1, 0], [0, 0, 0]))
+def test_compute_statistic_subset_datetime_chunks(unit, selected):
+    dates = np.array([['2024-01-01', '2024-01-02'],
+                      ['2024-02-01', '2024-02-02'],
+                      ['2024-03-01', '2024-03-02']], dtype=f'M8[{unit}]')
+    data = Data(dates=dates, selected=np.column_stack((np.zeros(3), selected)))
+    subset = data.id['selected'] > 0
+    expected = np.full(3, 'NaT', dtype=dates.dtype)
+    if any(selected):
+        expected[1] = dates[1, 1]
+    for max_chunk in (10, 2):
+        actual = data.compute_statistic('minimum', data.id['dates'], axis=(1,),
+                                        subset_state=subset, n_chunk_max=max_chunk)
+        assert actual.dtype == dates.dtype
+        assert_equal(actual, expected)
+
+
 @pytest.mark.parametrize('shape', (100, (30, 10), (500, 1, 30)))
 def test_compute_statistic_chunks(shape):
 

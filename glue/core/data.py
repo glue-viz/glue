@@ -35,7 +35,7 @@ from glue.core.coordinate_helpers import axis_label
 # Note: leave all the following imports for component and component_id since
 # they are here for backward-compatibility (the code used to live in this
 # file)
-from glue.core.component import Component, CoordinateComponent, DerivedComponent
+from glue.core.component import Component, CoordinateComponent, DateTimeComponent, DerivedComponent
 from glue.core.component_id import ComponentID, ComponentIDDict, PixelComponentID
 
 try:
@@ -1665,6 +1665,16 @@ class Data(BaseCartesianData):
             chunks with at most this size.
         """
 
+        def missing_value():
+            # Get the unit from a stored datetime without reading linked data for an empty slice.
+            try:
+                component = self.get_component(cid)
+            except (IncompatibleAttribute, KeyError):
+                return np.nan
+            if isinstance(component, DateTimeComponent):
+                return np.array('NaT', dtype=component.data.dtype)[()]
+            return np.nan
+
         # TODO: generalize chunking to more types of axis
 
         # In recent version of Numpy, using lists is not the same as using
@@ -1707,7 +1717,7 @@ class Data(BaseCartesianData):
 
             if not efficient_subset_state:
 
-                result = np.zeros(self.shape[axis_index])
+                result = np.full(self.shape[axis_index], missing_value())
 
                 chunk_shape = list(self.shape)
 
@@ -1823,7 +1833,7 @@ class Data(BaseCartesianData):
                         if isinstance(axis, int):
                             axis = [axis]
                         final_shape = [mask.shape[i] for i in range(mask.ndim) if i not in axis]
-                        return np.broadcast_to(np.nan, final_shape)
+                        return np.broadcast_to(missing_value(), final_shape)
         else:
             data = self.get_data(cid, view=view)
             mask = None
@@ -1874,7 +1884,11 @@ class Data(BaseCartesianData):
                 chunk_shape = subset_state.to_mask(self, chunk_view).shape
                 full_shape = [chunk_shape[idim] for idim in range(self.ndim) if idim not in axis]
 
-            full_result = np.zeros(full_shape) * np.nan
+            if result.dtype.kind == 'M':
+                # Preserve both the date unit and missing rows when restoring the subset shape.
+                full_result = np.full(full_shape, 'NaT', dtype=result.dtype)
+            else:
+                full_result = np.full(full_shape, np.nan)
             full_result[result_slices] = result
             return full_result
 
