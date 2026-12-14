@@ -1874,7 +1874,11 @@ class Data(BaseCartesianData):
                 chunk_shape = subset_state.to_mask(self, chunk_view).shape
                 full_shape = [chunk_shape[idim] for idim in range(self.ndim) if idim not in axis]
 
-            full_result = np.zeros(full_shape) * np.nan
+            if result.dtype.kind == 'M':
+                # Preserve both the date unit and missing rows when restoring the subset shape.
+                full_result = np.full(full_shape, 'NaT', dtype=result.dtype)
+            else:
+                full_result = np.full(full_shape, np.nan)
             full_result[result_slices] = result
             return full_result
 

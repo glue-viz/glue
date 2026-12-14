@@ -866,6 +866,20 @@ def test_compute_statistic_subset_datetime():
                                   subset_state=subset_state) == np.datetime64('2022-01-01')
 
 
+@pytest.mark.parametrize('unit', ('D', 'ns'))
+def test_compute_statistic_subset_datetime_axis_pads_with_nat(unit):
+    dates = np.array([['2024-01-01', '2024-01-02'],
+                      ['2024-02-01', '2024-02-02'],
+                      ['2024-03-01', '2024-03-02']], dtype=f'M8[{unit}]')
+    data = Data(dates=dates, selected=[[0, 0], [0, 1], [0, 0]])
+    result = data.compute_statistic('minimum', data.id['dates'], axis=1,
+                                    subset_state=data.id['selected'] > 0)
+
+    assert result.dtype == dates.dtype
+    np.testing.assert_array_equal(result, np.array(['NaT', '2024-02-02', 'NaT'],
+                                                  dtype=dates.dtype))
+
+
 @pytest.mark.parametrize('shape', (100, (30, 10), (500, 1, 30)))
 def test_compute_statistic_chunks(shape):
 
